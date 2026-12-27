@@ -1,0 +1,18 @@
+{
+  "name": "saloun",
+  "private": true,
+  "version": "0.0.1",
+  "description": "منصة حجز مواعيد صالونات الحلاقة والتجميل في سوريا",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "db:up": "docker compose up -d --wait postgres",
+    "db:down": "docker compose down",
+    "test": "npm test -w apps/api",
+    "start": "npm run start:pilot -w apps/api"
+  }
+}

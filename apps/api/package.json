@@ -1,0 +1,17 @@
+{
+  "name": "@saloun/api",
+  "private": true,
+  "version": "0.0.1",
+  "scripts": {
+    "test": "node --test",
+    "prisma:validate": "prisma validate",
+    "db:check-schema": "node --env-file=.env scripts/check-schema.mjs",
+    "start": "node src/server.mjs",
+    "migrate": "prisma migrate deploy",
+    "start:pilot": "npm run migrate && npm start"
+  },
+  "dependencies": {
+    "pg": "^8.11.0",
+    "prisma": "^6.0.0"
+  }
+}

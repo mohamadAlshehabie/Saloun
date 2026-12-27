@@ -1,0 +1,120 @@
+// يعكس migration 0001_core. ما لا يستطيع Prisma تمثيله موجود في SQL فقط:
+//   - قيد bookings_no_overlap (EXCLUDE USING gist)
+//   - قيود CHECK (صيغة الهاتف، ترتيب الأوقات، الحجز المؤقت يتطلب expires_at...)
+//   - الفهرس الجزئي bookings_idempotency_key (WHERE idempotency_key IS NOT NULL)
+// لا تحذف هذه القيود من الهجرات عند تعديل المخطط.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+}
+
+enum SalonStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  SUSPENDED
+}
+
+enum BookingSource {
+  ONLINE
+  MANUAL
+}
+
+enum BookingStatus {
+  PENDING_HOLD
+  RESCHEDULE_PROPOSED
+  CONFIRMED
+  CHECKED_IN
+  COMPLETED
+  REJECTED
+  EXPIRED
+  CANCELLED_BY_CUSTOMER
+  CANCELLED_BY_SALON
+  NO_SHOW
+  REVERSED
+}
+
+model User {
+  id              String     @id(map: "users_pkey") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email           String     @unique(map: "users_email_key") @db.Citext
+  phoneE164       String     @unique(map: "users_phone_key") @map("phone_e164")
+  fullName        String     @map("full_name")
+  status          UserStatus @default(PENDING_VERIFICATION)
+  emailVerifiedAt DateTime?  @map("email_verified_at") @db.Timestamptz(6)
+  phoneVerifiedAt DateTime?  @map("phone_verified_at") @db.Timestamptz(6)
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  bookings Booking[]
+
+  @@map("users")
+}
+
+model Salon {
+  id        String      @id(map: "salons_pkey") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug      String      @unique(map: "salons_slug_key") @db.Citext
+  name      String
+  status    SalonStatus @default(PENDING)
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employees Employee[]
+  bookings  Booking[]
+
+  @@map("salons")
+}
+
+model Employee {
+  id            String   @id(map: "employees_pkey") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  salonId       String   @map("salon_id") @db.Uuid
+  displayName   String   @map("display_name")
+  bufferMinutes Int      @default(0) @map("buffer_minutes")
+  isBookable    Boolean  @default(true) @map("is_bookable")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  salon    Salon     @relation(fields: [salonId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "employees_salon_id_fkey")
+  bookings Booking[]
+
+  @@unique([id, salonId], map: "employees_id_salon_key")
+  @@index([salonId], map: "employees_salon_idx")
+  @@map("employees")
+}
+
+model Booking {
+  id             String        @id(map: "bookings_pkey") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  salonId        String        @map("salon_id") @db.Uuid
+  employeeId     String        @map("employee_id") @db.Uuid
+  customerUserId String?       @map("customer_user_id") @db.Uuid
+  status         BookingStatus
+  source         BookingSource @default(ONLINE)
+  startsAt       DateTime      @map("starts_at") @db.Timestamptz(6)
+  endsAt         DateTime      @map("ends_at") @db.Timestamptz(6)
+  blockedUntil   DateTime      @map("blocked_until") @db.Timestamptz(6)
+  expiresAt      DateTime?     @map("expires_at") @db.Timestamptz(6)
+  totalAmount    BigInt        @default(0) @map("total_amount")
+  currency       String        @default("SYP") @db.Char(3)
+  idempotencyKey String?       @map("idempotency_key")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  salon        Salon    @relation(fields: [salonId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_salon_fk")
+  employee     Employee @relation(fields: [employeeId, salonId], references: [id, salonId], onDelete: Restrict, onUpdate: NoAction, map: "bookings_employee_salon_fk")
+  customerUser User?    @relation(fields: [customerUserId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "bookings_customer_user_id_fkey")
+
+  // الفهرس الفريد الجزئي bookings_idempotency_key موجود في SQL فقط (Prisma لا يرى الفهارس الجزئية)
+  @@index([salonId, startsAt], map: "bookings_salon_time_idx")
+  @@index([customerUserId, startsAt(sort: Desc)], map: "bookings_customer_idx")
+  @@map("bookings")
+}

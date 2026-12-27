@@ -1,0 +1,14 @@
+# Render Blueprint للنسخة التجريبية: خدمة ويب واحدة مجانية + Neon كقاعدة بيانات.
+services:
+  - type: web
+    name: saloun
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false   # تُدخَل يدويًا في لوحة Render (رابط Neon المباشر)، ولا تُكتب في الملف
